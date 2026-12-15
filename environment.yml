@@ -2,13 +2,12 @@ name: rnaseq_preprocess
 channels:
   - conda-forge
   - bioconda
-  - r
-  - defaults
 dependencies:
-  - bioconductor-rtracklayer
-  - bioconductor-tximport
-  - fastqc
-  - multiqc
+  - bioconductor-rtracklayer=1.66.0
+  - bioconductor-tximport=1.34.0
+  - fastqc=0.12.1
+  - multiqc=1.33
+  - r-base=4.4.2
   - r-jsonlite
   - salmon=1.10.3
-  - seqtk
+  - seqtk=1.5

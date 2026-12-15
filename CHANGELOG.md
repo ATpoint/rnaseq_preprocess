@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.6.2
+- **`lengths.txt.gz` contained the counts instead of the gene lengths, since it was introduced on 2022-11-18.**
+Now contains the average transcript lengths from `tximport`. `counts.txt.gz` was not affected.
+- the pipeline now stops with a clear message if a fastq file in the samplesheet does not exist, for both r1 and r2
+- the samplesheet validation now detects samples that mix single- and paired-end data, and exits with an error status
+- the message at the end of the run now tells whether the pipeline completed or failed, fixed date format
+- report command line and version of MultiQC
+- use `fastqc --outdir` as fastqc 0.13 does not accept `-o` anymore
+- pin versions in `environment.yml`, and use it in the `conda` profile, which had no effect before
+
 ## v2.6.1
 - go back the the settings from v2.5.2 so expect gentrome index
 
