@@ -53,8 +53,8 @@ jobs:
       - name: Test with docker
         run: nf-test test --profile +docker --verbose
 
-  # Commit the software versions of a test run to misc/, only if they changed
-  versions:
+  # Commit the output of a test run to misc/ as an example
+  example_output:
 
     needs: test
 
@@ -83,15 +83,18 @@ jobs:
       - name: Run pipeline
         run: nextflow run main.nf -profile docker,test_with_existing_idx,test_resources --trim_reads --trim_length 50
 
-      - name: Commit software versions
+      # The reports differ in every run, so only commit them together with new versions or if they are missing
+      - name: Commit example output
         run: |
+          results=rnaseq_preprocess_results
           mkdir -p misc
-          cp rnaseq_preprocess_results/pipeline_info/software_versions.yml misc/
-          git add misc/software_versions.yml
-          if ! git diff --cached --quiet; then
+          cp $results/pipeline_info/software_versions.yml misc/
+          if [ -n "$(git status --porcelain misc/software_versions.yml)" ] || [ ! -f misc/multiqc_report.html ] || [ ! -f misc/execution_report.html ]; then
+            cp $results/multiqc/multiqc_report.html $results/pipeline_info/execution_report.html misc/
+            git add misc
             git config user.name 'atpoint'
             git config user.email 'atpoint@users.noreply.github.com'
-            git commit -m "update software versions"
+            git commit -m "update example output"
             git pull --rebase origin "$GITHUB_REF_NAME"
             git push origin "HEAD:$GITHUB_REF_NAME"
           fi
