@@ -2,8 +2,8 @@
 
 Output of the pipeline for the small [test dataset](../test/), updated by the CI:
 
-- [MultiQC report](https://htmlpreview.github.io/?https://github.com/ATpoint/rnaseq_preprocess/blob/main/misc/multiqc_report.html): quality control and mapping rates
-- [Execution report](https://htmlpreview.github.io/?https://github.com/ATpoint/rnaseq_preprocess/blob/main/misc/execution_report.html): runtime, resources and command line of every task
+- [MultiQC report](https://raw.githack.com/ATpoint/rnaseq_preprocess/main/misc/multiqc_report.html): quality control and mapping rates
+- [Execution report](https://raw.githack.com/ATpoint/rnaseq_preprocess/main/misc/execution_report.html): runtime, resources and command line of every task
 - [Software versions](software_versions.yml)
 
-The links open the HTML files in the browser via [htmlpreview.github.io](https://htmlpreview.github.io), which can take a few seconds.
+The reports open in the browser via [raw.githack.com](https://raw.githack.com). Click "Open the page" if it asks for confirmation.
