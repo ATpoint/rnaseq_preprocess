@@ -1,405 +1,235 @@
 #! /usr/bin/env nextflow
 
-nextflow.enable.dsl=2
+include { paramsHelp; paramsSummaryLog; samplesheetToList; validateParameters } from 'plugin/nf-schema'
+
+include { CatFastq } from './modules/cat_fastq'
+include { FastQC   } from './modules/fastqc'
+include { Idx      } from './modules/index'
+include { MultiQC  } from './modules/multiqc'
+include { Quant    } from './modules/quant'
+include { Trim     } from './modules/trim'
+include { Tx2Gene  } from './modules/tx2gene'
+include { Tximport } from './modules/tximport'
 
 //------------------------------------------------------------------------
-// Intro message
+// Parameters, see nextflow_schema.json for the documentation.
+// Those without default here get it from nextflow.config, because the
+// config itself needs them, for example to publish the results.
 //------------------------------------------------------------------------
 
-def longline="========================================================================================================================="
+params {
 
-ANSI_RESET   = "\u001B[0m"
-ANSI_RED     = "\u001B[31m"
-ANSI_GREEN   = "\u001B[32m"
-ANSI_YELLOW  = "\u001B[33m"
-DASHEDDOUBLE = "=".multiply(121)
-DASHEDSINGLE = "-".multiply(121)
-    
-// Date for intro message
-Date date = new Date()
-String datePart = date.format("yyyy-MM-dd -- ")
-String timePart = date.format("HH:mm:ss")
-def start_date = datePart + timePart
+    help: Boolean = false
 
-println ""
-println "\u001B[33m$longline"
-println ""
-println "Pipeline:      rnaseq_preprocess"
-println "GitHub:        https://github.com/ATpoint/rnaseq_preprocess"
-println "Revision:      $workflow.revision"
-println "Commit:        $workflow.commitId"
-println "Documentation: https://github.com/ATpoint/rnaseq_preprocess/README.md"
-println "Author:        Alexander Toenges (@ATpoint)"
-println "Runname:       $workflow.runName"
-println "Profile:       $workflow.profile"
-println "Command line:  $workflow.commandLine"
-println "Start:         $start_date"
-println ""
-println "$longline\u001B[0m"
+    // indexing
+    only_idx: Boolean = false
+    txtome: String?
+    genome: String?
+    gtf: String?
+    idx_name: String = 'idx'
+    idx_additional: String = '--gencode'
+    transcript_id: String = 'transcript_id'
+    transcript_name: String = 'transcript_name'
+    gene_id: String = 'gene_id'
+    gene_name: String = 'gene_name'
+    gene_type: String = 'gene_type'
+
+    // fastq processing
+    samplesheet: String?
+    trim_reads: Boolean = false
+    trim_length: Integer = 75
+    only_fastqc: Boolean = false
+    skip_fastqc: Boolean = false
+    skip_multiqc: Boolean = false
+
+    // quantification
+    idx: String?
+    tx2gene: String?
+    quant_additional: String = '--gcBias --seqBias --posBias'
+    skip_tximport: Boolean = false
+
+    // defaults in nextflow.config
+    outdir: String
+    publishmode: String
+    container: String
+    environment: String
+    pipe_dir: String
+    idx_dir: String
+    merge_dir: String
+    merge_keep: Boolean
+    trim_dir: String
+    trim_keep: Boolean
+    fastqc_dir: String
+    multiqc_dir: String
+    quant_dir: String
+    tximport_dir: String
+
+}
 
 //------------------------------------------------------------------------
-// Validate input params via schema.nf
+// Helper functions
 //------------------------------------------------------------------------
 
-evaluate(new File("${baseDir}/functions/validate_schema_params.nf"))
+// Stop if a parameter is missing that is required for the chosen mode
+def checkRequiredParams(args) {
 
-//------------------------------------------------------------------------
-// Load the modules and pass params
-//------------------------------------------------------------------------
-
-include{ Idx } from './modules/index' addParams(outdir: params.idx_dir, additional: params.idx_additional)
-
-include{ ValidateSamplesheet } from './modules/validatesamplesheet'
-
-include{ CatFastq } from './modules/cat_fastq' addParams(outdir: params.merge_dir, keep: params.merge_keep)
-
-include { Tx2Gene } from './modules/tx2gene' addParams(outdir: params.idx_dir)
-                                                             
-include{ FastQC } from './modules/fastqc' addParams(outdir: params.fastqc_dir)
-
-include{ Trim } from './modules/trim' addParams(outdir: params.trim_dir, keep: params.trim_keep)
-
-include{ Quant } from './modules/quant' addParams(outdir: params.quant_dir, additional: params.quant_additional)
-
-include{ Tximport } from './modules/tximport' addParams(outdir: params.tximport_dir)
-
-include{ MultiQC } from './modules/multiqc' addParams(outdir: params.multiqc_dir)
-
-include{ CommandLines } from './modules/commandline' addParams( outdir: params.pipe_dir)                                                              
-
-//------------------------------------------------------------------------      
-// Define subworkflows
-//------------------------------------------------------------------------
-
-def ConvertBool2String(indata='') {
-    
-    if(indata instanceof Boolean){
-        return ''
-    } else {
-        return indata
+    def required = ['samplesheet']
+    if (args.only_idx) {
+        required = ['txtome', 'genome', 'gtf']
+    } else if (!args.only_fastqc) {
+        required = args.skip_tximport ? ['samplesheet', 'idx'] : ['samplesheet', 'idx', 'tx2gene']
     }
-}
 
-workflow IDX {
-
-    main:
-        Idx(params.txtome, params.genome, params.idx_name)
-
-        Tx2Gene(params.gtf)
-
-        this_idx     = Idx.out.idx 
-        this_tx2gene = Tx2Gene.out.tx2gene
-            
-    emit:
-        idx      = this_idx
-        tx2gene  = this_tx2gene    
-        versions = Idx.out.versions.concat(Tx2Gene.out.versions)
+    def missing = required.findAll { name -> !args[name] }
+    if (missing) {
+        error("Missing required parameter(s): ${missing.collect { name -> "--${name}" }.join(', ')}")
+    }
 
 }
 
-workflow VALIDATESSAMPLESHEET {
+// The samplesheet may contain $baseDir, $projectDir and $launchDir. Stops if the file does not exist.
+def resolveFastq(path) {
 
-    take: 
-        samplesheet_unvalidated
+    def resolved = path.toString()
+        .replaceAll(/\$(baseDir|\{baseDir\}|projectDir|\{projectDir\})/, projectDir.toString())
+        .replaceAll(/\$(launchDir|\{launchDir\})/, launchDir.toString())
 
-    main:
-        ValidateSamplesheet(samplesheet_unvalidated)
-
-    samplesheet = ValidateSamplesheet.out.samplesheet
-           .splitCsv(header:true)
-           .map {
-               
-                // Samplesheet allows Nextflow variables to be used, replace by absolute path
-                r1 = it['r1']
-                        .replaceAll('\\$baseDir|\\$\\{baseDir\\}', new String("${baseDir}/"))
-                        .replaceAll('\\$launchDir|\\$\\{launchDir\\}', new String("${launchDir}/"))
-                        .replaceAll('\\$projectDir|\\$\\{projectDir\\}', new String("${projectDir}/"))
-
-                rx = it['r2']
-                        .replaceAll('\\$baseDir|\\$\\{baseDir\\}', new String("${baseDir}/"))
-                        .replaceAll('\\$launchDir|\\$\\{launchDir\\}', new String("${launchDir}/"))
-                        .replaceAll('\\$projectDir|\\$\\{projectDir\\}', new String("${projectDir}/"))
-
-                r2 = rx.toString()=='' ? '.' : rx   
-
-                // Make sure fastq file paths exist, otherwise stop the pipeline
-                def missing = [r1, r2].findAll { it != '.' && !file(it).exists() }
-                if(missing) error("Samplesheet, sample '${it['sample']}': file(s) not found: ${missing.join(', ')}")
-
-                se = rx.toString()=='' ? true : false
-
-                // meta map inspired by nf-core
-                meta = [id:it['sample'], lib_type:it['libtype'], single_end: se]     
-                reads = [r1: r1, r2: r2]      
-                counter = [1]
-
-                return tuple(meta, reads, counter)
-
-            }
-            .groupTuple(by:0)
-            .map{ meta, grouped_reads, counter -> [ meta, grouped_reads.flatten(), counter ] }
-            .map{ meta, grouped_reads, counter -> 
-
-                    if(meta.single_end){
-                        reads = grouped_reads['r1'].flatten()
-                    } else {
-                        reads = [grouped_reads['r1'].flatten(), grouped_reads['r2'].flatten()].flatten()
-                    }
-
-                    // counter is > 1 if a sample has more than one fastq file per read, requiring a merge
-                    // before actual fastq processing
-                    [meta, reads, counter.size()]
-
-            }
-
-    emit:
-        samplesheet = samplesheet
+    return file(resolved, checkIfExists: true)
 
 }
 
-workflow FASTQC {
+// Combine all rows of a sample to [meta, r1, r2], r1 and r2 being lists with one file per technical replicate.
+// Checks what a JSON schema cannot express, which is the consistency between the rows of a sample.
+def groupSamples(rows) {
 
-    take:
-        samplesheet
+    def samples = rows
+        .collect { sample, r1, r2, libtype -> [sample: sample.toString(), r1: r1, r2: r2 ?: null, libtype: libtype] }
+        .groupBy { row -> row.sample }
+
+    def errors = []
+    samples.each { id, reps ->
+        def r1 = reps.collect { row -> row.r1 }
+        def r2 = reps.findAll { row -> row.r2 }.collect { row -> row.r2 }
+        if (reps.collect { row -> row.libtype }.toUnique().size() > 1) {
+            errors << "Sample ${id} has multiple different libtypes"
+        }
+        if (r2 && r2.size() != r1.size()) {
+            errors << "Sample ${id} has a mix of single-end and paired-end files"
+        }
+        if ((r1 + r2).toUnique().size() != (r1 + r2).size()) {
+            errors << "Sample ${id} has duplicated fastq files"
+        }
+    }
+    if (errors) {
+        error("Validation of the samplesheet failed:\n- ${errors.join('\n- ')}")
+    }
+
+    return samples.collect { id, reps ->
+        def r1 = reps.collect { row -> resolveFastq(row.r1) }
+        def r2 = reps.findAll { row -> row.r2 }.collect { row -> resolveFastq(row.r2) }
+        [[id: id, lib_type: reps[0].libtype, single_end: r2.isEmpty()], r1, r2]
+    }
+
+}
+
+//------------------------------------------------------------------------
+// Workflow
+//------------------------------------------------------------------------
+
+workflow {
 
     main:
 
-        FastQC(samplesheet)
+    if (params.help) {
+        log.info(paramsHelp())
+        exit(0)
+    }
 
-    emit:
-        fastqc = FastQC.out.zip
-        versions = FastQC.out.versions
+    validateParameters()
+    checkRequiredParams(params)
+    log.info(paramsSummaryLog())
 
+    ch_multiqc          = channel.empty()
+    ch_multiqc_versions = channel.empty()
 
-}
+    if (params.only_idx) {
 
-workflow TRIM {
+        Idx(file(params.txtome), file(params.genome), params.idx_name, params.idx_additional)
 
-    take:
-        samplesheet
-
-    main:
-
-        Trim(samplesheet)
-
-    emit:
-        fastq_tuple = Trim.out.fastq_tuple
-        versions = Trim.out.versions
-
-}
-
-workflow QUANT {
-
-    take:
-        samplesheet
-        idx
-        
-    main:
-
-        Quant(samplesheet, idx)
-
-    emit:
-        quant   = Quant.out.quant
-        versions = Quant.out.versions
-
-}
-
-workflow TXIMPORT {
-
-    take:
-        salmons
-        tx2gene
-
-    main:
-        Tximport(salmons, tx2gene)
-
-    emit:
-        versions = Tximport.out.versions
-
-}
-
-workflow MULTIQC {
-
-    take:
-        paths
-        
-    main:
-
-       MultiQC(paths)
-
-    emit:
-        versions = MultiQC.out.versions
-
-}
-
-workflow RNASEQ_PREPROCESS {
-
-    if(params.only_idx==true) {
-        
-        IDX()
-        use_idx     = IDX.out.idx
-        use_tx2gene = IDX.out.tx2gene
-        idx_versions = IDX.out.versions
-
-        cat_versions = Channel.empty()
-        fastqc_versions = Channel.empty()
-        trim_versions = Channel.empty()
-        quant_versions = Channel.empty()
-        tximport_versions = Channel.empty()
-        multiqc_versions = Channel.empty()
+        Tx2Gene(
+            file(params.gtf),
+            [params.transcript_id, params.transcript_name, params.gene_id, params.gene_name, params.gene_type]
+        )
 
     } else {
 
-        idx_versions = Channel.empty()
-        use_idx = params.idx
-        use_tx2gene = params.tx2gene
-
-        // ----------------------------------------------------------------------------------------
-        // Validate the provided samplesheet and merge fastq if necessary
-        // ----------------------------------------------------------------------------------------
-
-        sx = file(params.samplesheet, checkIfExists: true)
-        
-        VALIDATESSAMPLESHEET(params.samplesheet)
-
-        // Samples with > 1 fastq per read
-        VALIDATESSAMPLESHEET.out.samplesheet
-        .map {meta, reads, counter -> 
-        
-            if(counter>1) [meta, reads]
-
-        }.set { ch_needMerge }
-
-        CatFastq(ch_needMerge)
-        ch_merged = CatFastq.out.fastq_tuple
-        cat_versions = CatFastq.out.versions  
-
-        // Samples with 1 fastq per read
-        VALIDATESSAMPLESHEET.out.samplesheet
-        .map {meta, reads, counter -> 
-            
-            if(counter==1) [meta, reads]
-
-        }.set { ch_noMerge }
-
-        // This channel is now [meta, reads] and can go in all downstream processes that require fastq
-        ch_fastq = ch_noMerge.concat(ch_merged)
-
-        // ----------------------------------------------------------------------------------------
-        // Fastqc
-        // ----------------------------------------------------------------------------------------
-
-        if(!params.skip_fastqc){
-
-            FASTQC(ch_fastq)
-            fastqc_for_multiqc = FASTQC.out.fastqc
-            fastqc_versions = FASTQC.out.versions
-
-        } else {
-
-            fastqc_for_multiqc = Channel.empty()
-            fastqc_versions = Channel.empty()
-
-        }
-
-        // ----------------------------------------------------------------------------------------
-        // Trim
-        // ----------------------------------------------------------------------------------------
-        if(params.trim_reads & !params.only_fastqc){
-
-            TRIM(ch_fastq)
-            reads_for_quant = TRIM.out.fastq_tuple
-            trim_versions = TRIM.out.versions
-
-        } else {
-
-            reads_for_quant = ch_fastq
-            trim_versions = Channel.empty()
-
-        }
-
-        // ----------------------------------------------------------------------------------------
-        // Quantification & Tximport
-        // ----------------------------------------------------------------------------------------
-        if(!params.only_fastqc) {
-            
-            QUANT(reads_for_quant, use_idx)
-            quant_for_multiqc = QUANT.out.quant
-            quant_versions = QUANT.out.versions
-
-            if(!params.skip_tximport){
-
-                TXIMPORT(QUANT.out.quant.collect(), use_tx2gene)
-                tximport_versions = TXIMPORT.out.versions
-
-            } else {
-
-                tximport_versions = Channel.empty()
-
+        // Samples with more than one fastq file per read are merged first
+        ch_samples = channel
+            .fromList(groupSamples(samplesheetToList(params.samplesheet, "${projectDir}/assets/schema_samplesheet.json")))
+            .branch { _meta, r1, _r2 ->
+                merge: r1.size() > 1
+                single: true
             }
 
-        } else {
+        CatFastq(ch_samples.merge)
 
-            quant_for_multiqc = Channel.empty()
-            quant_versions = Channel.empty()
-            tximport_versions = Channel.empty()
+        // From here on it is always [meta, reads]
+        ch_fastq = ch_samples.single
+            .map { meta, r1, r2 -> [meta, r1 + r2] }
+            .mix(CatFastq.out.fastq)
+
+        if (!params.skip_fastqc) {
+            FastQC(ch_fastq)
+            ch_multiqc = ch_multiqc.mix(FastQC.out.zip)
+        }
+
+        if (!params.only_fastqc) {
+
+            if (params.trim_reads) {
+                Trim(ch_fastq, params.trim_length, params.trim_keep)
+                ch_fastq = Trim.out.fastq
+            }
+
+            Quant(ch_fastq, file(params.idx), params.quant_additional)
+            ch_multiqc = ch_multiqc.mix(Quant.out.quant)
+
+            if (!params.skip_tximport) {
+                Tximport(Quant.out.quant.collect(), file(params.tx2gene))
+            }
 
         }
 
-        // ----------------------------------------------------------------------------------------
-        // MultiQC
-        // ----------------------------------------------------------------------------------------
-
-        if(!params.skip_multiqc) {
-
-            MULTIQC(fastqc_for_multiqc.concat(quant_for_multiqc).collect())
-            multiqc_versions = MULTIQC.out.versions
-
-        } else {
-
-            multiqc_versions = Channel.empty()
-
-        }
-       
     }
 
-    // ----------------------------------------------------------------------------------------
-    // Command lines and software versions
-    // ----------------------------------------------------------------------------------------
-    x_commands = idx_versions.concat(cat_versions, trim_versions, fastqc_versions, quant_versions, tximport_versions, multiqc_versions)
-                 .map {it [1]}.flatten().collect()
+    // Every process sends its software versions to the topic 'versions'. Here they are formatted as YAML.
+    ch_versions = channel.topic('versions')
+        .map { process, tool, version -> [process.tokenize(':').last(), "  ${tool}: '${version}'"] }
+        .unique()
+        .groupTuple()
+        .map { process, tools -> "${process}:\n${tools.sort().join('\n')}" }
+        .mix(channel.of("Workflow:\n  Nextflow: '${workflow.nextflow.version}'\n  rnaseq_preprocess: '${workflow.manifest.version}'"))
 
-    x_versions = idx_versions
-                 .concat(cat_versions.first(), 
-                         fastqc_versions.first(), 
-                         trim_versions.first(),
-                         quant_versions.first(),
-                         tximport_versions,
-                         multiqc_versions)
-                .map {it [0]}
-                .flatten()
-                .collect()
+    if (!params.only_idx && !params.skip_multiqc) {
 
-    CommandLines(x_commands, x_versions)
+        // MultiQC recognises the versions by the file name
+        ch_versions_file = ch_versions.collectFile(name: 'software_mqc_versions.yml', newLine: true, sort: true)
 
-}
+        // MultiQC must not write into the topic as it waits for the topic to be complete
+        MultiQC(ch_multiqc.mix(ch_versions_file).collect())
+        ch_multiqc_versions = MultiQC.out.version.map { version -> "MultiQC:\n  multiqc: '${version}'" }
 
-workflow { RNASEQ_PREPROCESS() }
-
-def od = params.outdir
-workflow.onComplete {
-    Date date2 = new Date()
-    String datePart2 = date2.format("yyyy-MM-dd -- ")
-    String timePart2 = date2.format("HH:mm:ss")
-    def end_date = datePart2 + timePart2
-    println ""
-    println "\u001B[33m$longline"
-    println workflow.success ? "Pipeline completed!" : "Pipeline FAILED! See the error message above and .nextflow.log"
-    println "End: $end_date"
-    if(workflow.success) {
-        println "Results are in:"
-        println od
     }
-    println "$longline\u001B[0m"
-    println ""
+
+    ch_versions
+        .mix(ch_multiqc_versions)
+        .collectFile(name: 'software_versions.yml', storeDir: params.pipe_dir, newLine: true, sort: true)
+
+    onComplete:
+
+    if (workflow.success) {
+        log.info("Pipeline completed! Results are in: ${params.outdir}")
+    } else {
+        log.error("Pipeline FAILED! See the error message above and .nextflow.log")
+    }
+
 }

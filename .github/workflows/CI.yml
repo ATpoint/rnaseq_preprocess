@@ -8,43 +8,48 @@ on:
       - '*.md'
       - '*.ignore'
       - LICENSE
-  
+
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  
-  RNAseq_PREPROCESS_CI_TESTS:
-    
+
+  test:
+
     runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        nextflow: ['26.04.0', '26.10.8']
+
+    env:
+      NXF_VER: ${{ matrix.nextflow }}
 
     steps:
 
       - uses: actions/checkout@v4
 
-      - name: INSTALL-NEXTFLOW
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Nextflow
         run: |
           wget -qO- get.nextflow.io | bash
           sudo mv nextflow /usr/local/bin/
 
-      # Test via docker
-      - name: TEST-DOCKER_ALL
-        run: |
-          NXF_VER=21.10.6 nextflow run main.nf -profile docker,test_with_new_idx,test_resources --only_idx
-          NXF_VER=21.10.6 nextflow run main.nf -profile docker,test_with_existing_idx,test_resources --only_fastqc
-          NXF_VER=21.10.6 nextflow run main.nf -profile docker,test_with_existing_idx,test_resources --skip_fastqc
-          NXF_VER=21.10.6 nextflow run main.nf -profile docker,test_with_existing_idx,test_resources --skip_tximport
-          NXF_VER=21.10.6 nextflow run main.nf -profile docker,test_with_existing_idx,test_resources
-          NXF_VER=21.10.6 nextflow run main.nf -profile docker,test_with_existing_idx,test_resources --trim_reads --trim_length 50
+      - name: Lint
+        run: nextflow lint .
 
-      # Write software versions and command lines to the misc folder
-      - name: Commit software versions
+      - name: Run pipeline with docker
         run: |
-          git config --global user.name 'atpoint'
-          git config --global user.email 'atpoint@users.noreply.github.com'
-          mkdir -p misc && cp rnaseq_preprocess_results/pipeline_info/*.txt misc/
-          git add misc/*.txt
-          if (( $(git status -s | grep -c 'misc/') > 0 )); then 
-            git commit -am "update software version and command line reports"
-            git push -f
-          fi
-          
+          nextflow run main.nf -profile docker,test_with_new_idx,test_resources
+          nextflow run main.nf -profile docker,test_with_existing_idx,test_resources --only_fastqc
+          nextflow run main.nf -profile docker,test_with_existing_idx,test_resources --skip_fastqc
+          nextflow run main.nf -profile docker,test_with_existing_idx,test_resources --skip_tximport
+          nextflow run main.nf -profile docker,test_with_existing_idx,test_resources
+          nextflow run main.nf -profile docker,test_with_existing_idx,test_resources --trim_reads --trim_length 50

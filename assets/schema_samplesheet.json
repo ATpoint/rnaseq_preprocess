@@ -1,0 +1,33 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "title": "Samplesheet of rnaseq_preprocess",
+    "description": "One row per fastq file (single-end) or pair of fastq files (paired-end). Rows with the same sample are merged.",
+    "type": "array",
+    "minItems": 1,
+    "items": {
+        "type": "object",
+        "properties": {
+            "sample": {
+                "type": ["string", "integer", "number"],
+                "pattern": "^\\S+$",
+                "errorMessage": "Sample name must be set and must not contain spaces"
+            },
+            "r1": {
+                "type": "string",
+                "pattern": "^\\S+$",
+                "errorMessage": "Path to the R1 fastq file must be set and must not contain spaces"
+            },
+            "r2": {
+                "type": "string",
+                "pattern": "^\\S*$",
+                "errorMessage": "Path to the R2 fastq file must not contain spaces, leave empty for single-end data"
+            },
+            "libtype": {
+                "type": "string",
+                "pattern": "^(A|[IOM]?(U|SF|SR))$",
+                "errorMessage": "libtype must be a salmon library type such as A, IU, ISR, ISF, U, SR or SF"
+            }
+        },
+        "required": ["sample", "r1", "libtype"]
+    }
+}

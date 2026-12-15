@@ -1,0 +1,265 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://raw.githubusercontent.com/ATpoint/rnaseq_preprocess/main/nextflow_schema.json",
+    "title": "rnaseq_preprocess parameters",
+    "description": "RNA-seq quantification with salmon and tximport",
+    "type": "object",
+    "$defs": {
+        "general_options": {
+            "title": "General options",
+            "type": "object",
+            "properties": {
+                "outdir": {
+                    "type": "string",
+                    "description": "Folder for the results. Default is rnaseq_preprocess_results in the launch directory.",
+                    "format": "directory-path"
+                },
+                "pipe_dir": {
+                    "type": "string",
+                    "description": "Folder for software versions and the execution report. Default is inside --outdir.",
+                    "format": "directory-path"
+                },
+                "publishmode": {
+                    "type": "string",
+                    "description": "How to publish the results.",
+                    "default": "copy",
+                    "enum": [
+                        "symlink",
+                        "rellink",
+                        "link",
+                        "copy",
+                        "copyNoFollow",
+                        "move"
+                    ]
+                },
+                "help": {
+                    "type": [
+                        "boolean",
+                        "string"
+                    ],
+                    "description": "Show the help message."
+                }
+            }
+        },
+        "indexing_options": {
+            "title": "Indexing options",
+            "type": "object",
+            "properties": {
+                "only_idx": {
+                    "type": "boolean",
+                    "description": "Only create the index and the tx2gene map.",
+                    "default": false
+                },
+                "txtome": {
+                    "type": "string",
+                    "description": "Gzipped transcriptome fasta.",
+                    "format": "file-path",
+                    "exists": true,
+                    "pattern": "^\\S+\\.gz$"
+                },
+                "genome": {
+                    "type": "string",
+                    "description": "Gzipped genome fasta, used as decoy.",
+                    "format": "file-path",
+                    "exists": true,
+                    "pattern": "^\\S+\\.gz$"
+                },
+                "gtf": {
+                    "type": "string",
+                    "description": "Gzipped GTF file.",
+                    "format": "file-path",
+                    "exists": true,
+                    "pattern": "^\\S+\\.gz$"
+                },
+                "idx_name": {
+                    "type": "string",
+                    "description": "Name of the index.",
+                    "default": "idx"
+                },
+                "idx_dir": {
+                    "type": "string",
+                    "description": "Folder for the index. Default is inside --outdir.",
+                    "format": "directory-path"
+                },
+                "idx_additional": {
+                    "type": "string",
+                    "description": "Additional options for salmon index.",
+                    "default": "--gencode"
+                },
+                "transcript_id": {
+                    "type": "string",
+                    "description": "GTF column with the transcript ID.",
+                    "default": "transcript_id"
+                },
+                "transcript_name": {
+                    "type": "string",
+                    "description": "GTF column with the transcript name.",
+                    "default": "transcript_name"
+                },
+                "gene_id": {
+                    "type": "string",
+                    "description": "GTF column with the gene ID.",
+                    "default": "gene_id"
+                },
+                "gene_name": {
+                    "type": "string",
+                    "description": "GTF column with the gene name.",
+                    "default": "gene_name"
+                },
+                "gene_type": {
+                    "type": "string",
+                    "description": "GTF column with the gene biotype.",
+                    "default": "gene_type"
+                }
+            }
+        },
+        "fastq_options": {
+            "title": "Fastq options",
+            "type": "object",
+            "properties": {
+                "samplesheet": {
+                    "type": "string",
+                    "description": "Samplesheet with the columns sample, r1, r2 and libtype.",
+                    "format": "file-path",
+                    "exists": true,
+                    "pattern": "^\\S+\\.csv$"
+                },
+                "merge_dir": {
+                    "type": "string",
+                    "description": "Folder for the merged fastq files. Default is inside --outdir.",
+                    "format": "directory-path"
+                },
+                "merge_keep": {
+                    "type": "boolean",
+                    "description": "Keep the merged fastq files.",
+                    "default": false
+                },
+                "trim_reads": {
+                    "type": "boolean",
+                    "description": "Trim reads to a fixed length.",
+                    "default": false
+                },
+                "trim_length": {
+                    "type": "integer",
+                    "description": "Length to which reads are trimmed.",
+                    "default": 75,
+                    "minimum": 1
+                },
+                "trim_dir": {
+                    "type": "string",
+                    "description": "Folder for the trimmed fastq files. Default is inside --outdir.",
+                    "format": "directory-path"
+                },
+                "trim_keep": {
+                    "type": "boolean",
+                    "description": "Keep the trimmed fastq files.",
+                    "default": false
+                }
+            }
+        },
+        "qc_options": {
+            "title": "FastQC and MultiQC options",
+            "type": "object",
+            "properties": {
+                "only_fastqc": {
+                    "type": "boolean",
+                    "description": "Only run FastQC, no quantification.",
+                    "default": false
+                },
+                "skip_fastqc": {
+                    "type": "boolean",
+                    "description": "Skip FastQC.",
+                    "default": false
+                },
+                "skip_multiqc": {
+                    "type": "boolean",
+                    "description": "Skip MultiQC.",
+                    "default": false
+                },
+                "fastqc_dir": {
+                    "type": "string",
+                    "description": "Folder for the FastQC results. Default is inside --outdir.",
+                    "format": "directory-path"
+                },
+                "multiqc_dir": {
+                    "type": "string",
+                    "description": "Folder for the MultiQC report. Default is inside --outdir.",
+                    "format": "directory-path"
+                }
+            }
+        },
+        "quantification_options": {
+            "title": "Quantification options",
+            "type": "object",
+            "properties": {
+                "idx": {
+                    "type": "string",
+                    "description": "Folder with the salmon index.",
+                    "format": "directory-path",
+                    "exists": true
+                },
+                "tx2gene": {
+                    "type": "string",
+                    "description": "Table that maps transcripts to genes.",
+                    "format": "file-path",
+                    "exists": true
+                },
+                "quant_additional": {
+                    "type": "string",
+                    "description": "Additional options for salmon quant. --gcBias is removed for single-end samples.",
+                    "default": "--gcBias --seqBias --posBias"
+                },
+                "quant_dir": {
+                    "type": "string",
+                    "description": "Folder for the salmon results. Default is inside --outdir.",
+                    "format": "directory-path"
+                },
+                "skip_tximport": {
+                    "type": "boolean",
+                    "description": "Skip the summary to the gene level.",
+                    "default": false
+                },
+                "tximport_dir": {
+                    "type": "string",
+                    "description": "Folder for the gene-level counts and lengths. Default is inside --outdir.",
+                    "format": "directory-path"
+                }
+            }
+        },
+        "software_options": {
+            "title": "Software options",
+            "type": "object",
+            "properties": {
+                "container": {
+                    "type": "string",
+                    "description": "Container image.",
+                    "default": "atpoint/rnaseq_preprocess:v1.7.3"
+                },
+                "environment": {
+                    "type": "string",
+                    "description": "Environment file for the conda profile. Default is environment.yml of the pipeline."
+                }
+            }
+        }
+    },
+    "allOf": [
+        {
+            "$ref": "#/$defs/general_options"
+        },
+        {
+            "$ref": "#/$defs/indexing_options"
+        },
+        {
+            "$ref": "#/$defs/fastq_options"
+        },
+        {
+            "$ref": "#/$defs/qc_options"
+        },
+        {
+            "$ref": "#/$defs/quantification_options"
+        },
+        {
+            "$ref": "#/$defs/software_options"
+        }
+    ]
+}

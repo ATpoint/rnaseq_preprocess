@@ -1,5 +1,20 @@
 # Changelog
 
+## v3.0.0
+Results are the same as in v2.6.2, parameter names and output folders did not change. What changed:
+- requires Nextflow >= 26.04.0 and follows its strict syntax, older versions do not work anymore
+- parameters are declared with types in `main.nf` and validated with the `nf-schema` plugin and `nextflow_schema.json`,
+which replaces `schema.nf` and the custom validation code. New `--help` option.
+- the samplesheet is validated with `nf-schema` and `assets/schema_samplesheet.json` before the first process starts,
+which replaces `validate_samplesheet.R`. `libtype` must now be a valid salmon library type. File paths must not contain spaces.
+- stop at start if a parameter is missing that the chosen mode requires
+- software versions are collected with topic channels, are part of the MultiQC report, and are in `pipeline_info/software_versions.yml`
+(was `software_versions.txt`)
+- the command lines of all tasks are now in the Nextflow report `pipeline_info/execution_report.html` (was `command_lines.txt`)
+- resources and publishing moved from the modules to `configs/`
+- removed `--min_nf_version`, the minimum version is in the manifest
+- the profile `test_with_new_idx` now sets `--only_idx` itself
+
 ## v2.6.2
 - **`lengths.txt.gz` contained the counts instead of the gene lengths, since it was introduced on 2022-11-18.**
 Now contains the average transcript lengths from `tximport`. `counts.txt.gz` was not affected.

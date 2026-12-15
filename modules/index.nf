@@ -2,43 +2,25 @@ process Idx {
 
     label 'process_idx'
 
-    errorStrategy 'finish'
-
-    publishDir = [
-        path: params.outdir,
-        mode: params.publishmode,
-        saveAs: { filename -> filename.equals("versions.txt") || filename.equals("command_lines.txt") ? null : filename } 
-    ]
-
-    container params.container
-
     input:
     path(txtome)
-    path(genome) 
+    path(genome)
     val(idxname)
-        
+    val(additional)
+
     output:
-    path("decoynames.txt")
-    path("gentrome.fa.gz")
+    path("decoynames.txt"), emit: decoynames
+    path("gentrome.fa.gz"), emit: gentrome
     path(idxname), emit: idx
-    tuple path("versions.txt"), path("command_lines.txt"), emit: versions
-    
-    script: 
+    tuple val(task.process), val('salmon'), eval("salmon --version | sed 's/^salmon //'"), topic: versions
 
-    def decoynames  = "decoynames.txt"
-    def gentrome    = "gentrome.fa.gz"
-
+    script:
     """
-    gzip -cd $genome | grep '^>' | cut -d " " -f 1 | awk '{gsub(\">\",\"\");print}' > $decoynames
+    gzip -cd $genome | grep '^>' | cut -d " " -f 1 | sed 's/>//g' > decoynames.txt
 
-    cat $txtome $genome > $gentrome
+    cat $txtome $genome > gentrome.fa.gz
 
-    salmon index --no-version-check -t $gentrome -d $decoynames -i $idxname -p $task.cpus $params.additional
-
-    echo ${task.process}: > command_lines.txt
-    cat .command.sh | grep -vE '^#!/bin|versions.txt\$|command_lines.txt\$|cat \\.command.sh' | sed 's/  */ /g' | awk NF >> command_lines.txt
-
-    echo 'salmon:' \$(salmon --version | cut -d " " -f2) > versions.txt
-    """                
+    salmon index --no-version-check -t gentrome.fa.gz -d decoynames.txt -i $idxname -p $task.cpus $additional
+    """
 
 }
