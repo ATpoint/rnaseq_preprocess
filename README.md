@@ -46,7 +46,33 @@ sampleB,/path/B.fq.gz,,A
 | `--only_fastqc` | quality control only |
 | `--skip_fastqc`, `--skip_multiqc`, `--skip_tximport` | skip a step |
 
-Use `--help` for all options. Indexing and quantification request 6 CPUs and 30GB of RAM. To change this, or to set up a cluster, provide a [config file](https://docs.seqera.io/nextflow/config) with `-c`.
+Use `--help` for all options.
+
+## Slurm
+
+Add the profile `slurm` to submit every step as a job. It uses the queue `normal` with a time limit of 8h:
+
+```bash
+nextflow run ATpoint/rnaseq_preprocess -r main -profile singularity,slurm \
+    --samplesheet samplesheet.csv --idx path/to/idx --tx2gene path/to/tx2gene.txt \
+    -bg > pipeline.log
+```
+
+For other settings, leave out the profile `slurm` and provide a config file with `-profile singularity -c slurm.config`:
+
+```groovy
+process {
+    executor = 'slurm'
+    queue    = 'long'
+    time     = '24h'
+
+    // default for indexing and quantification is 6 CPUs and 30GB
+    withLabel: 'process_idx|process_quant' {
+        cpus   = 12
+        memory = 60.GB
+    }
+}
+```
 
 ## Output
 
@@ -59,8 +85,5 @@ Use `--help` for all options. Indexing and quantification request 6 CPUs and 30G
 | `pipeline_info` | software versions and the command line of every task |
 
 The counts are `lengthScaledTPM` from `tximport`, so they are already corrected for transcript length. Do not use the lengths as an additional offset.
-
-> [!WARNING]
-> Before v2.6.2, `lengths.txt.gz` contained the counts and not the lengths. `counts.txt.gz` was always correct.
 
 See also: [changelog](CHANGELOG.md), [citations](CITATIONS.md)
