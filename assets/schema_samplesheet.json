@@ -8,9 +8,9 @@
         "type": "object",
         "properties": {
             "sample": {
-                "type": ["string", "integer", "number"],
+                "type": "string",
                 "pattern": "^\\S+$",
-                "errorMessage": "Sample name must be set and must not contain spaces"
+                "errorMessage": "Sample name must be set, must not contain spaces and must not be a number such as 7, 1.10 or 1E5"
             },
             "r1": {
                 "type": "string",
