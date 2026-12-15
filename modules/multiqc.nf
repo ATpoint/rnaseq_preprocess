@@ -7,7 +7,11 @@ process MultiQC {
 
     errorStrategy 'finish'
 
-    publishDir params.outdir, mode: params.publishmode
+    publishDir = [
+        path: params.outdir,
+        mode: params.publishmode,
+        saveAs: { filename -> filename.equals("versions.txt") || filename.equals("command_lines.txt") ? null : filename } 
+    ]
 
     container params.container
 
@@ -17,6 +21,7 @@ process MultiQC {
     output:
     path "*multiqc_report.html"
     path "*_data" 
+    tuple path("versions.txt"), path("command_lines.txt"), emit: versions
     
     script: 
     """

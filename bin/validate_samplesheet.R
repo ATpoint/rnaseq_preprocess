@@ -8,7 +8,7 @@ l_error <- list()
 length_ss <- length(colnames(ss))
 sum_ss    <- sum(colnames(ss) %in% c("sample", "r1", "r2", "libtype"))
 if(length_ss != 4 | sum_ss != 4) 
-  l_error$headers <- "samplesheet header must be 'sample,r1,r2,libtype' -- 4 columns -- csv!"
+  stop("samplesheet header must be 'sample,r1,r2,libtype' -- 4 columns -- csv!", call.=FALSE)
 
 unique_sample <- unique(ss$sample)
 for(u in unique_sample){
@@ -34,7 +34,7 @@ for(u in unique_sample){
   }
   
   # All tech reps per sample must be all paired or all single
-  if(!length(sx$r1) == length(sx$r2))
+  if(length(unique(sx$r2==""))>1)
     l_error[paste0("notsame_", u)] <- paste("Sample:", u, "has a mix of SE and PE files")
   
   rm(list=c(ls(pattern="^sx")))
@@ -46,6 +46,7 @@ if(length(l_error)>0){
     if(i==1) message("[Validation errors for samplesheet]")
     message(l_error[[i]])
   }
+  quit(status=1)
 } else {
   write.table(ss, "samplesheet_validated.csv", sep=",", col.names=TRUE, 
               row.names=FALSE, quote=FALSE)

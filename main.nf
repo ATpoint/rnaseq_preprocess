@@ -15,12 +15,9 @@ ANSI_YELLOW  = "\u001B[33m"
 DASHEDDOUBLE = "=".multiply(121)
 DASHEDSINGLE = "-".multiply(121)
     
-// Function for printing consistent error messages:
-include{ ErrorMessenger } from './functions/validate_schema_params.nf'
-
 // Date for intro message
 Date date = new Date()
-String datePart = date.format("yyyy-dd-MM -- ")
+String datePart = date.format("yyyy-MM-dd -- ")
 String timePart = date.format("HH:mm:ss")
 def start_date = datePart + timePart
 
@@ -125,22 +122,9 @@ workflow VALIDATESSAMPLESHEET {
 
                 r2 = rx.toString()=='' ? '.' : rx   
 
-                // Make sure fastq file paths exist
-                is_error = false
-
-                r1_file = file(r1).exists()           
-                if(!r1_file){
-                    ErrorMessenger("$r1 does not exist")
-                    is_error = true
-                }
-
-                if(r2!=".") { 
-                    r2_file = file(r2).exists()
-                    if(!r1_file){
-                        ErrorMessenger("$r2 does not exist") 
-                        is_error = true
-                    }
-                }
+                // Make sure fastq file paths exist, otherwise stop the pipeline
+                def missing = [r1, r2].findAll { it != '.' && !file(it).exists() }
+                if(missing) error("Samplesheet, sample '${it['sample']}': file(s) not found: ${missing.join(', ')}")
 
                 se = rx.toString()=='' ? true : false
 
@@ -149,12 +133,8 @@ workflow VALIDATESSAMPLESHEET {
                 reads = [r1: r1, r2: r2]      
                 counter = [1]
 
-                if(!is_error){
-                    return tuple(meta, reads, counter)
-                } else {
-                    return null
-                }
-                
+                return tuple(meta, reads, counter)
+
             }
             .groupTuple(by:0)
             .map{ meta, grouped_reads, counter -> [ meta, grouped_reads.flatten(), counter ] }
@@ -247,6 +227,9 @@ workflow MULTIQC {
 
        MultiQC(paths)
 
+    emit:
+        versions = MultiQC.out.versions
+
 }
 
 workflow RNASEQ_PREPROCESS {
@@ -263,6 +246,7 @@ workflow RNASEQ_PREPROCESS {
         trim_versions = Channel.empty()
         quant_versions = Channel.empty()
         tximport_versions = Channel.empty()
+        multiqc_versions = Channel.empty()
 
     } else {
 
@@ -366,14 +350,23 @@ workflow RNASEQ_PREPROCESS {
         // MultiQC
         // ----------------------------------------------------------------------------------------
 
-        if(!params.skip_multiqc) { MULTIQC(fastqc_for_multiqc.concat(quant_for_multiqc).collect()) }
+        if(!params.skip_multiqc) {
+
+            MULTIQC(fastqc_for_multiqc.concat(quant_for_multiqc).collect())
+            multiqc_versions = MULTIQC.out.versions
+
+        } else {
+
+            multiqc_versions = Channel.empty()
+
+        }
        
     }
 
     // ----------------------------------------------------------------------------------------
     // Command lines and software versions
     // ----------------------------------------------------------------------------------------
-    x_commands = idx_versions.concat(cat_versions, trim_versions, fastqc_versions, quant_versions, tximport_versions)
+    x_commands = idx_versions.concat(cat_versions, trim_versions, fastqc_versions, quant_versions, tximport_versions, multiqc_versions)
                  .map {it [1]}.flatten().collect()
 
     x_versions = idx_versions
@@ -381,7 +374,8 @@ workflow RNASEQ_PREPROCESS {
                          fastqc_versions.first(), 
                          trim_versions.first(),
                          quant_versions.first(),
-                         tximport_versions)
+                         tximport_versions,
+                         multiqc_versions)
                 .map {it [0]}
                 .flatten()
                 .collect()
@@ -395,15 +389,17 @@ workflow { RNASEQ_PREPROCESS() }
 def od = params.outdir
 workflow.onComplete {
     Date date2 = new Date()
-    String datePart2 = date2.format("yyyy-dd-MM -- ")
+    String datePart2 = date2.format("yyyy-MM-dd -- ")
     String timePart2 = date2.format("HH:mm:ss")
     def end_date = datePart2 + timePart2
     println ""
     println "\u001B[33m$longline"
-    println "Pipeline completed!"
+    println workflow.success ? "Pipeline completed!" : "Pipeline FAILED! See the error message above and .nextflow.log"
     println "End: $end_date"
-    println "Results are in:"
-    println od
+    if(workflow.success) {
+        println "Results are in:"
+        println od
+    }
     println "$longline\u001B[0m"
     println ""
 }
