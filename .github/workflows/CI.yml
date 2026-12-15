@@ -45,11 +45,10 @@ jobs:
       - name: Lint
         run: nextflow lint .
 
-      - name: Run pipeline with docker
+      - name: Install nf-test
         run: |
-          nextflow run main.nf -profile docker,test_with_new_idx,test_resources
-          nextflow run main.nf -profile docker,test_with_existing_idx,test_resources --only_fastqc
-          nextflow run main.nf -profile docker,test_with_existing_idx,test_resources --skip_fastqc
-          nextflow run main.nf -profile docker,test_with_existing_idx,test_resources --skip_tximport
-          nextflow run main.nf -profile docker,test_with_existing_idx,test_resources
-          nextflow run main.nf -profile docker,test_with_existing_idx,test_resources --trim_reads --trim_length 50
+          curl -fsSL https://get.nf-test.com | bash -s 0.9.5
+          sudo mv nf-test /usr/local/bin/
+
+      - name: Test with docker
+        run: nf-test test --profile +docker --verbose

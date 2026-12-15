@@ -7,77 +7,89 @@
 
 ## Introduction
 
-**rnaseq_preprocess** is a Nextflow pipeline for RNA-seq quantification with `salmon`. The full processing steps are `fastqc` first, optional trimming with `seqtk`, then quantification with `salmon`, aggregation to gene level with `tximport` and a small summary report with `MultiQC`. Multiple fastq files per sample are supported. These technical replicates will be merged prior to quantification. The input are fastq files,
-provided via a samplesheet:
+**rnaseq_preprocess** is a Nextflow pipeline for RNA-seq quantification with `salmon`. The steps are:
+
+1. merge technical replicates, if a sample has more than one fastq file (pair)
+2. quality control with `fastqc`
+3. optional trimming to a fixed length with `seqtk`
+4. quantification with `salmon`
+5. summary to the gene level with `tximport`
+6. summary report with `MultiQC`
+
+It requires Nextflow >= 26.04.0 and either Docker, Singularity, Podman or conda.
+
+## Usage
+
+**1. Create the index**
+
+This creates an index with the genome as decoy, and the map of transcripts to genes. It must be run first and separately.
 
 ```bash
+nextflow run ATpoint/rnaseq_preprocess -r main -profile singularity,slurm --only_idx \
+    --genome path/to/genome.fa.gz --txtome path/to/txtome.fa.gz --gtf path/to/foo.gtf.gz
+```
+
+The default `--idx_additional '--gencode'` is for GENCODE transcriptomes.
+
+**2. Quantify**
+
+```bash
+nextflow run ATpoint/rnaseq_preprocess -r main -profile singularity,slurm \
+    --idx path/to/idx/ --tx2gene path/to/tx2gene.txt --samplesheet path/to/samplesheet.csv
+```
+
+**Samplesheet**
+
+```
 sample,r1,r2,libtype
-sampleA,/path/to/r1.fq.gz,/path/to/r2.fq.gz,A
-(...and...so...on)
+sampleA,/path/to/A_lane1_1.fq.gz,/path/to/A_lane1_2.fq.gz,A
+sampleA,/path/to/A_lane2_1.fq.gz,/path/to/A_lane2_2.fq.gz,A
+sampleB,/path/to/B.fq.gz,,A
 ```
 
-Sample is a user-chosen name for this set of fastq files. Fastq files with the same sample entry are concatenated before quantification.
-Libtype is the library type argument from salmon. "A" means automatic detection.
+- `sample`: name of the sample. Rows with the same name are technical replicates and are merged. Must not be a plain number.
+- `r1`, `r2`: paths to the fastq files, `r2` is empty for single-end data. Can contain `$launchDir` and `$projectDir`.
+- `libtype`: [library type](https://salmon.readthedocs.io/en/latest/library_type.html) of `salmon`, `A` is automatic detection
 
-## Details
+The pipeline stops before the first process if a file does not exist, or if the rows of a sample differ in library type or in single-end/paired-end.
 
-**Indexing**
+## Parameters
 
-De novo indexing is supported and assumes that a gentrome (genome-decoyed transcriptome) is to be created. For this at minimum we need a genome and transcriptome fasta file and a GTF:
+`nextflow run ATpoint/rnaseq_preprocess -r main --help` lists all parameters. They are documented in [nextflow_schema.json](nextflow_schema.json). The most relevant are:
+
+| Parameter | Description | Default |
+|---|---|---|
+| `--outdir` | folder for the results | `rnaseq_preprocess_results` |
+| `--quant_additional` | additional options for `salmon quant`, `--gcBias` is removed for single-end samples | `--gcBias --seqBias --posBias` |
+| `--trim_reads`, `--trim_length` | trim reads to a fixed length | `false`, `75` |
+| `--merge_keep`, `--trim_keep` | keep merged or trimmed fastq files | `false` |
+| `--only_fastqc` | stop after `fastqc` | `false` |
+| `--skip_fastqc`, `--skip_multiqc`, `--skip_tximport` | skip a step | `false` |
+
+Every step has a parameter for its output folder, such as `--quant_dir`. This is a full path and not relative to `--outdir`.
+
+Indexing and quantification use 6 CPUs and 30GB of RAM, see [configs/resources.config](configs/resources.config). The profile `slurm` is an example that uses a queue `normal` for up to 8h, see [configs/schedulers.config](configs/schedulers.config). Both can be changed with an own config file and `-c`.
+
+## Output
+
+| Folder | Content |
+|---|---|
+| `salmon_idx` | index and `tx2gene.txt` (only with `--only_idx`) |
+| `fastqc`, `multiqc` | quality control, the MultiQC report includes the software versions |
+| `salmon_quant` | results of `salmon` per sample |
+| `tximport` | `counts.txt.gz` and `lengths.txt.gz`, see below |
+| `pipeline_info` | `software_versions.yml`, and `execution_report.html` with runtime, resources and command line of every task |
+
+`counts.txt.gz` are gene-level counts from `tximport` with `countsFromAbundance="lengthScaledTPM"`. They are already corrected for differences in transcript length between samples, so do not use `lengths.txt.gz` as an additional offset. `lengths.txt.gz` are the average transcript lengths per gene and sample.
+
+> **Note:** Before v2.6.2, `lengths.txt.gz` contained the counts instead of the lengths.
+
+## Development
+
+The tests use [nf-test](https://www.nf-test.com) and the small dataset in [test](test/):
 
 ```bash
-nextflow run atpoint/rnaseq_preprocess -r main  -profile singularity,slurm --only_idx \
-    --genome path/to/genome.fa.gz --txtome path/to/txtome.fa.gz --gtf path/to/foo.gtf.gz \
-    -with-report indexing_report.html -with-trace indexing_report.trace -bg > indexing_report.log
-```    
-
-The indexing step must be run first and separately using the `--only_idx` flag. 
-
-`--only_idx`: trigger the indexing process  
-`--idx_name`: name of the produced index, default `idx`  
-`--idx_dir`: name of the directory inside `rnaseq_preprocess_results/` storing the index, default `salmon_idx`  
-`--idx_additional`: additional arguments to `salmon index` beyond the defaults which are `--no-version-check -t -d -i -p --gencode`  
-`--txtome`: path to the gzipped transcriptome fasta  
-`--genome`: path to the gzipped genome fasta  
-`--gtf`: path to the gzipped GTF file  
-`--transcript_id`: name of GTF column storing transcript ID, default `transcript_id`  
-`--transcript_name`: name of GTF column storing transcript name, default `transcript_name`  
-`--gene_id`: name of GTF column storing gene ID, default `gene_id`  
-`--gene_name`: name of GTF column storing gene name, default `gene_name`  
-`--gene_type`: name of GTF column storing gene biotype, default `gene_type`  
-
-For the indexing process, 30GB of RAM and 6 CPUs are required/hardcoded.
-
-**Quantification/tximport**
-
-Quantification command line:
-
-```bash
-nextflow run atpoint/rnaseq_preprocess -r main -profile singularity,slurm \
-    --idx path/to/idx/folder/ --tx2gene path/to/tx2gene.txt --samplesheet path/to/samplesheet.csv \
-    -with-report quant_report.html -with-trace quant_report.trace -bg > quant_report.log
+nf-test test --profile +docker
 ```
 
-`--idx`: path to the salmon index folder 
-`--tx2gene`: path to the tx2gene map matching transcripts to genes  
-`--samplesheet`: path to the input samplesheet  
-`--trim_reads`: logical, whether to trim reads to a fixed length  
-`--trim_length`: numeric, length for trimming  
-`--quant_additional`: additional options to `salmon quant` beyond `--gcBias --seqBias --posBias`  
-
-We hardcoded 30GB RAM and 6 CPUs for the quantification. On our HPC we use:
-
-**Other available options**
-
-`--merge_keep`: logical, whether to keep the merged fastq files  
-`--merge_dir`: folder inside the output directory to store the merged fastq files  
-`--trim_keep`: logical, whether to keep the trimmed fastq files  
-`--trim_dir`: folder inside the output directory to store the trimmed fastq files  
-`--skip_fastqc`: logical, whether to skip `fastqc`  
-`--only_fastqc`: logical, whether to only run `fastqc` and skip quantification  
-`--skip_multiqc`: logical, whether to skip `multiqc`  
-`--skip_tximport`: logical, whether to skip the `tximport` process downstream of the quantification  
-`--fastqc_dir`: folder inside the output directory to store the fastqc results  
-`--multiqc_dir`: folder inside the output directory to store the multiqc results 
-
-Output is a folder `rnaseq_preprocess_results` with self-explanatory content. The subfolder `pipeline_info` contains the software versions (`software_versions.yml`) and the Nextflow report with the command line of every task (`execution_report.html`).
+Citations are in [CITATIONS.md](CITATIONS.md), changes in [CHANGELOG.md](CHANGELOG.md) and [CONTAINERLOG.md](CONTAINERLOG.md).
