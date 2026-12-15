@@ -42,7 +42,7 @@ sampleB,/path/B.fq.gz,,A
 |---|---|
 | `--outdir` | output folder, default `rnaseq_preprocess_results` |
 | `--trim_reads --trim_length 75` | trim reads to a fixed length |
-| `--quant_additional` | options for `salmon quant`, default `--gcBias --seqBias --posBias` |
+| `--quant_additional='--gcBias'` | options for `salmon quant`, default `--gcBias --seqBias --posBias`. The `=` is necessary. |
 | `--only_fastqc` | quality control only |
 | `--skip_fastqc`, `--skip_multiqc`, `--skip_tximport` | skip a step |
 

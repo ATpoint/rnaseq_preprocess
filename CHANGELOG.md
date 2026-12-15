@@ -7,7 +7,10 @@ Results are the same as in v2.6.2, parameter names and output folders did not ch
 which replaces `schema.nf` and the custom validation code. New `--help` option.
 - the samplesheet is validated with `nf-schema` and `assets/schema_samplesheet.json` before the first process starts,
 which replaces `validate_samplesheet.R`. `libtype` must now be a valid salmon library type. File paths must not contain spaces.
-Sample names must not be plain numbers, because `1.10` and `1.1` could otherwise end up as the same sample.
+Sample names must not be plain numbers, because `1.10` and `1.1` could otherwise end up as the same sample,
+and must only contain letters, digits and `. _ + -`.
+- samples can have fastq files with identical names in different folders, which made MultiQC fail before.
+FastQC results are therefore now named by sample, for example `sampleA_R1_fastqc.html`.
 - stop at start if a parameter is missing that the chosen mode requires
 - software versions are collected with topic channels, are part of the MultiQC report, and are in `pipeline_info/software_versions.yml`
 (was `software_versions.txt`)

@@ -87,6 +87,11 @@ def checkRequiredParams(args) {
 
 }
 
+// Nextflow turns an empty value on the command line, such as --quant_additional '', into 'true'
+def toolOptions(value) {
+    return value == 'true' ? '' : value
+}
+
 // The samplesheet may contain $baseDir, $projectDir and $launchDir. Stops if the file does not exist.
 def resolveFastq(path) {
 
@@ -154,7 +159,7 @@ workflow {
 
     if (params.only_idx) {
 
-        Idx(file(params.txtome), file(params.genome), params.idx_name, params.idx_additional)
+        Idx(file(params.txtome), file(params.genome), params.idx_name, toolOptions(params.idx_additional))
 
         Tx2Gene(
             file(params.gtf),
@@ -190,7 +195,7 @@ workflow {
                 ch_fastq = Trim.out.fastq
             }
 
-            Quant(ch_fastq, file(params.idx), params.quant_additional)
+            Quant(ch_fastq, file(params.idx), toolOptions(params.quant_additional))
             ch_multiqc = ch_multiqc.mix(Quant.out.quant)
 
             if (!params.skip_tximport) {

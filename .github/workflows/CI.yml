@@ -5,7 +5,7 @@ on:
     branches:
       - '**'
     paths-ignore:
-      - '*.md'
+      - '**.md'
       - '*.ignore'
       - LICENSE
 
@@ -52,6 +52,17 @@ jobs:
 
       - name: Test with docker
         run: nf-test test --profile +docker --verbose
+
+      # Cannot be tested with nf-test, as it does not provide parameters via the command line
+      - name: Test command line options
+        run: |
+          nextflow run main.nf --help | tee help.txt
+          grep -q -- '--samplesheet' help.txt
+          nextflow run main.nf -profile docker,test_resources --samplesheet test/samplesheet.csv --idx test/index/idx \
+              --tx2gene test/index/tx2gene.txt --outdir relative/results --quant_additional '' --skip_fastqc false
+          test -f relative/results/tximport/counts.txt.gz
+          test -f relative/results/fastqc/sample1_R1_fastqc.html
+          if zcat -f relative/results/salmon_quant/*/cmd_info.json | grep -w true; then exit 1; fi
 
   # Commit the output of a test run to misc/ as an example
   example_output:

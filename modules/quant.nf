@@ -5,8 +5,8 @@ process Quant {
     label 'process_quant'
 
     input:
-    tuple val(meta), path(reads)
-    path(idx)
+    tuple val(meta), path(reads, stageAs: '?/*')
+    path(idx, stageAs: 'index/*') // own folder, so that a sample can have the same name as the index
     val(additional)
 
     output:

@@ -9,8 +9,8 @@
         "properties": {
             "sample": {
                 "type": "string",
-                "pattern": "^\\S+$",
-                "errorMessage": "Sample name must be set, must not contain spaces and must not be a number such as 7, 1.10 or 1E5"
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$",
+                "errorMessage": "Sample name must be set, must only contain letters, digits and . _ + - and must not be a number such as 7, 1.10 or 1E5"
             },
             "r1": {
                 "type": "string",
