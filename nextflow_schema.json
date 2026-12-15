@@ -82,8 +82,11 @@
                     "format": "directory-path"
                 },
                 "idx_additional": {
-                    "type": "string",
-                    "description": "Additional options for salmon index.",
+                    "type": [
+                        "string",
+                        "boolean"
+                    ],
+                    "description": "Additional options for salmon index. Use '' for none.",
                     "default": "--gencode"
                 },
                 "transcript_id": {
@@ -205,8 +208,11 @@
                     "exists": true
                 },
                 "quant_additional": {
-                    "type": "string",
-                    "description": "Additional options for salmon quant. --gcBias is removed for single-end samples.",
+                    "type": [
+                        "string",
+                        "boolean"
+                    ],
+                    "description": "Additional options for salmon quant. --gcBias is removed for single-end samples. Use '' for none.",
                     "default": "--gcBias --seqBias --posBias"
                 },
                 "quant_dir": {
