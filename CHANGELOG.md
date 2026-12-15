@@ -13,7 +13,8 @@ Sample names must not be plain numbers, because `1.10` and `1.1` could otherwise
 (was `software_versions.txt`)
 - the command lines of all tasks are now in the Nextflow report `pipeline_info/execution_report.html` (was `command_lines.txt`)
 - resources and publishing moved from the modules to `configs/`
-- tests with `nf-test` that check the results and that faulty samplesheets are rejected, CI does not commit to the repository anymore
+- tests with `nf-test` that check the results and that faulty samplesheets are rejected
+- CI commits the software versions of a test run to `misc/software_versions.yml`, the command lines are not committed anymore
 - removed `--min_nf_version`, the minimum version is in the manifest
 - the profile `test_with_new_idx` now sets `--only_idx` itself
 

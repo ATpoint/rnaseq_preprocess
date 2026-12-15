@@ -82,7 +82,7 @@ process {
 | `salmon_quant` | `salmon` output per sample |
 | `multiqc`, `fastqc` | quality control |
 | `salmon_idx` | `idx` and `tx2gene.txt`, only with `--only_idx` |
-| `pipeline_info` | software versions and the command line of every task |
+| `pipeline_info` | software versions ([example](misc/software_versions.yml)) and the command line of every task |
 
 The counts are `lengthScaledTPM` from `tximport`, so they are already corrected for transcript length. Do not use the lengths as an additional offset.
 
