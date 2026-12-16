@@ -88,4 +88,6 @@ See the [example output](misc/README.md) for what the reports look like.
 
 The counts are `lengthScaledTPM` from `tximport`, so they are already corrected for transcript length. Do not use the lengths as an additional offset.
 
-See also: [changelog](CHANGELOG.md), [citations](CITATIONS.md)
+See also: [changelog](CHANGELOG.md), [citations](CITATIONS.md), [license](LICENSE) (MIT)
+
+For Nextflow versions before 26.04 use `-r v2.7`.
