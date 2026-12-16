@@ -239,7 +239,7 @@
                 "container": {
                     "type": "string",
                     "description": "Container image.",
-                    "default": "atpoint/rnaseq_preprocess:v1.7.3"
+                    "default": "atpoint/rnaseq_preprocess:v1.8.0"
                 },
                 "environment": {
                     "type": "string",
