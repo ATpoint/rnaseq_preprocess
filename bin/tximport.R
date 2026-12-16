@@ -54,6 +54,6 @@ write.table(x=data.frame(gene=rownames(txi$counts), txi$counts, check.names = FA
 close(tgz)
 
 tgz <- gzfile("lengths.txt.gz", "w")
-write.table(x=data.frame(gene=rownames(txi$length), txi$counts), 
+write.table(x=data.frame(gene=rownames(txi$length), txi$length, check.names = FALSE), 
             file=tgz, sep="\t", col.names=TRUE, row.names=FALSE, quote=FALSE)
 close(tgz)

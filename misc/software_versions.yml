@@ -1,0 +1,16 @@
+CatFastq:
+  cat: '9.1'
+FastQC:
+  fastqc: '0.12.1'
+MultiQC:
+  multiqc: '1.32'
+Quant:
+  salmon: '1.10.3'
+Trim:
+  seqtk: '1.5-r133'
+Tximport:
+  r-base: '4.4.2'
+  tximport: '1.34.0'
+Workflow:
+  Nextflow: '26.10.8'
+  rnaseq_preprocess: '3.0'

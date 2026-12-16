@@ -1,0 +1,196 @@
+nextflow_pipeline {
+
+    name "rnaseq_preprocess"
+    script "main.nf"
+
+    test("Indexing") {
+
+        when {
+            params {
+                outdir   = "$outputDir"
+                only_idx = true
+                txtome   = "$projectDir/test/txtome.fa.gz"
+                genome   = "$projectDir/test/genome.fa.gz"
+                gtf      = "$projectDir/test/annot.gtf.gz"
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert path("$outputDir/salmon_idx/idx/info.json").exists()
+            // Same map as the one stored in the repository
+            assert path("$outputDir/salmon_idx/tx2gene.txt").text == path("$projectDir/test/index/tx2gene.txt").text
+        }
+
+    }
+
+    test("Full run, counts and lengths are correct") {
+
+        when {
+            params {
+                outdir           = "$outputDir"
+                samplesheet      = "$projectDir/test/samplesheet.csv"
+                idx              = "$projectDir/test/index/idx"
+                tx2gene          = "$projectDir/test/index/tx2gene.txt"
+                quant_additional = ''
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            // Read a gzipped table from tximport as [sample: [gene: value]]
+            def readTable = { file ->
+                def lines = path(file).linesGzip.collect { line -> line.split('\t').toList() }
+                lines[0].drop(1).withIndex().collectEntries { sample, i ->
+                    [sample, lines.drop(1).collectEntries { row -> [row[0], row[i + 1] as Double] }]
+                }
+            }
+
+            // Reference values are from v2.6.1. Not compared exactly as salmon varies slightly between runs.
+            def counts = readTable("$outputDir/tximport/counts.txt.gz")
+            def expected = [sample1: 1983.412, sample2: 991.702, sample3: 8121.614]
+            assert counts.keySet() == expected.keySet()
+            expected.each { sample, value ->
+                assert Math.abs(counts[sample]['ENSMUSG1.1_GeneA'] - value) < 0.01
+            }
+
+            // Both transcripts are about 171kb long, so this fails if the file contains counts
+            def lengths = readTable("$outputDir/tximport/lengths.txt.gz")
+            assert lengths.keySet() == expected.keySet()
+            lengths.each { _sample, genes ->
+                genes.each { _gene, value -> assert value > 170000 && value < 172000 }
+            }
+
+            assert path("$outputDir/multiqc/multiqc_report.html").exists()
+            assert path("$outputDir/pipeline_info/execution_report.html").exists()
+            def versions = path("$outputDir/pipeline_info/software_versions.yml").yaml
+            assert versions.Quant.salmon == '1.10.3'
+            assert versions.keySet().containsAll(['CatFastq', 'FastQC', 'MultiQC', 'Quant', 'Tximport', 'Workflow'])
+
+            // Merged fastq files are only kept on request
+            assert !path("$outputDir/fastq_merged").exists()
+        }
+
+    }
+
+    test("Trimming of single-end and paired-end data") {
+
+        when {
+            params {
+                outdir           = "$outputDir"
+                samplesheet      = "$projectDir/test/samplesheet.csv"
+                idx              = "$projectDir/test/index/idx"
+                tx2gene          = "$projectDir/test/index/tx2gene.txt"
+                quant_additional = ''
+                skip_fastqc      = true
+                skip_multiqc     = true
+                trim_reads       = true
+                trim_length      = 50
+                trim_keep        = true
+            }
+        }
+
+        then {
+            assert workflow.success
+            ['sample1_R1', 'sample1_R2', 'sample2_R1', 'sample2_R2', 'sample3_R1'].each { name ->
+                def lines = path("$outputDir/fastq_trimmed/${name}_trimmed.fq.gz").linesGzip
+                assert lines.size() > 0
+                assert lines[1].size() == 50
+            }
+        }
+
+    }
+
+    test("Samples can have identical file names and the name of the index") {
+
+        when {
+            params {
+                outdir           = "$outputDir"
+                samplesheet      = "$projectDir/tests/samplesheets/same_filenames.csv"
+                idx              = "$projectDir/test/index/idx"
+                tx2gene          = "$projectDir/test/index/tx2gene.txt"
+                quant_additional = ''
+            }
+        }
+
+        then {
+            assert workflow.success
+            ['idx', 'other'].each { name ->
+                assert path("$outputDir/fastqc/${name}_R1_fastqc.html").exists()
+                assert path("$outputDir/salmon_quant/${name}/quant.sf.gz").exists()
+            }
+            // The index must not be modified
+            assert !path("$projectDir/test/index/idx/quant.sf.gz").exists()
+        }
+
+    }
+
+    test("Only FastQC") {
+
+        when {
+            params {
+                outdir      = "$outputDir"
+                samplesheet = "$projectDir/test/samplesheet.csv"
+                only_fastqc = true
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert path("$outputDir/fastqc/sample3_R1_fastqc.html").exists()
+            assert !path("$outputDir/salmon_quant").exists()
+        }
+
+    }
+
+    test("Stops if a required parameter is missing") {
+
+        when {
+            params {
+                outdir      = "$outputDir"
+                samplesheet = "$projectDir/test/samplesheet.csv"
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert (workflow.stdout + workflow.stderr).join('\n').contains("--idx, --tx2gene")
+        }
+
+    }
+
+    // Every faulty samplesheet must stop the pipeline before the first process starts
+    [
+        missing_r1:       "does_not_exist_1.fastq.gz",
+        missing_r2:       "does_not_exist_2.fastq.gz",
+        mixed_layout:     "mix of single-end and paired-end",
+        mixed_libtype:    "multiple different libtypes",
+        duplicated_fastq: "duplicated fastq files",
+        invalid_libtype:  "libtype must be a salmon library type",
+        numeric_sample:   "must not be a number",
+        invalid_sample:   "must only contain letters"
+    ].each { sheet, message ->
+
+        test("Stops if samplesheet has: ${sheet}") {
+
+            when {
+                params {
+                    outdir      = "$outputDir"
+                    samplesheet = "$projectDir/tests/samplesheets/${sheet}.csv"
+                    idx         = "$projectDir/test/index/idx"
+                    tx2gene     = "$projectDir/test/index/tx2gene.txt"
+                }
+            }
+
+            then {
+                assert workflow.failed
+                assert workflow.trace.tasks().size() == 0
+                assert (workflow.stdout + workflow.stderr).join('\n').contains(message)
+            }
+
+        }
+
+    }
+
+}

@@ -1,5 +1,44 @@
 # Changelog
 
+## v3.0
+
+Counts are the same as in v2.7, parameter names and output folders did not change.
+
+**Fixes**
+- **`lengths.txt.gz` contained the counts instead of the gene lengths, since it was introduced on 2022-11-18.**
+Now contains the average transcript lengths from `tximport`. `counts.txt.gz` was not affected.
+- the pipeline now stops with a clear message if a fastq file in the samplesheet does not exist, for both r1 and r2
+- the samplesheet validation now detects samples that mix single- and paired-end data
+- the message at the end of the run now tells whether the pipeline completed or failed
+- use `fastqc --outdir` as fastqc 0.13 does not accept `-o` anymore
+- pin versions in `environment.yml`, and use it in the `conda` profile, which had no effect before
+
+**Changes**
+- requires Nextflow >= 26.04.0 and follows its strict syntax, older versions do not work anymore
+- parameters are declared with types in `main.nf` and validated with the `nf-schema` plugin and `nextflow_schema.json`,
+which replaces `schema.nf` and the custom validation code. New `--help` option.
+- the samplesheet is validated with `nf-schema` and `assets/schema_samplesheet.json` before the first process starts,
+which replaces `validate_samplesheet.R`. `libtype` must now be a valid salmon library type. File paths must not contain spaces.
+Sample names must not be plain numbers, because `1.10` and `1.1` could otherwise end up as the same sample,
+and must only contain letters, digits and `. _ + -`.
+- samples can have fastq files with identical names in different folders, which made MultiQC fail before.
+FastQC results are therefore now named by sample, for example `sampleA_R1_fastqc.html`.
+- stop at start if a parameter is missing that the chosen mode requires
+- software versions are collected with topic channels, are part of the MultiQC report, and are in `pipeline_info/software_versions.yml`
+(was `software_versions.txt`)
+- the command lines of all tasks are now in the Nextflow report `pipeline_info/execution_report.html` (was `command_lines.txt`)
+- resources and publishing moved from the modules to `configs/`
+- tests with `nf-test` that check the results and that faulty samplesheets are rejected
+- CI commits the software versions, the MultiQC report and the execution report of a test run to `misc/` as example output
+- added MIT license
+- removed `--min_nf_version`, the minimum version is in the manifest
+- the profile `test_with_new_idx` now sets `--only_idx` itself
+
+## v2.7
+- last version for Nextflow < 26.04
+- summarizes the changes since v2.6.1: container v1.7.3 and fixes for tx2gene
+- versions have two digits from now on
+
 ## v2.6.1
 - go back the the settings from v2.5.2 so expect gentrome index
 
