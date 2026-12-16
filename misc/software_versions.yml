@@ -1,5 +1,5 @@
 CatFastq:
-  cat: '8.30'
+  cat: '9.1'
 FastQC:
   fastqc: '0.12.1'
 MultiQC:
